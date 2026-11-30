@@ -98,6 +98,7 @@ main{height:100%;min-height:0;display:flex;flex-direction:column;padding-block:2
 .pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.warn{background:var(--gold-soft);color:var(--gold)}
 .pill.no{background:var(--no-soft);color:var(--no)}.pill.info{background:var(--sky-soft);color:var(--brand)}
 .pill.leaf{background:var(--leaf-soft);color:var(--leaf-ink)}
+.pill svg.cic{width:13px;height:13px;vertical-align:-2px;margin-right:4px}
 .empty{padding:28px 18px;text-align:center;color:var(--muted)}
 
 /* ---- DataTable (come CRM Decobrands: intestazione ferma, ordinamento, totali fermi, piede con pagine) ---- */
@@ -593,6 +594,20 @@ function privacyOk(s){const d=S.docs.find(x=>x.studentId===s.id&&x.type==='Priva
 const privacyPill=s=>privacyOk(s)?'<span class="pill ok">Privacy firmata</span>':'<span class="pill warn">Privacy mancante</span>';
 const CONSENTS=[['uscite','Uscite didattiche sul territorio'],['foto','Foto e video per uso interno'],['pubblicazione','Pubblicazione su sito e social']];
 function uscitaOk(s){return privacyOk(s)&&s.consents?.uscite===1}
+/* pillole dei soli divieti: insegnanti e operatori sanno cosa non possono fare senza aprire i documenti */
+const consentOk=(s,k)=>privacyOk(s)&&s.consents?.[k]===1;
+function consentWarns(s){
+  if(S.role==='cucina')return [];
+  const t=(k,txt)=>txt+(privacyOk(s)&&s.consents?.[k]==null?' · Consenso non registrato':'');
+  const w=[];
+  if(!consentOk(s,'foto'))w.push(['no','No foto',t('foto','Nessun consenso a foto e video')]);
+  else if(!consentOk(s,'pubblicazione'))w.push(['warn','Foto: non pubblicare',t('pubblicazione','Foto solo per uso interno, non su sito e social')]);
+  if(!consentOk(s,'uscite'))w.push(['warn','No uscite',t('uscite','Nessun consenso alle uscite didattiche')]);
+  return w;
+}
+const consentPills=s=>{const w=consentWarns(s);
+  return w.length?`<span class="tools">${w.map(([c,l,t])=>`<span class="pill ${c}" title="${esc(t)}">${IC.camOff}${l}</span>`).join('')}</span>`:''};
+const consentText=s=>consentWarns(s).map(w=>w[1]).join(' ');
 function hasPerm(p){const r=S.role;return !!r&&!!(S.perms&&S.perms[r]&&S.perms[r][p])}
 /* ---------------- attività (modello unico) ---------------- */
 const TIPI=[['prescuola','Pre-scuola','#4C7420'],['doposcuola','Doposcuola','#8F620A'],['gita','Gita/Uscita','#7A5BA6'],['laboratorio','Laboratorio','#0F72B9'],['festa','Festa/Evento','#2E7D7A'],['colloquio','Colloquio','#B4413A'],['altro','Altro','#5B6B78']];
@@ -699,7 +714,8 @@ const IC={
   out:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>',
   fork:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 2v20M4 2v6a3 3 0 0 0 6 0V2M17 22V2c-2 1-3 4-3 8h3"/></svg>',
   clock:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-  warn:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v6M12 18h.01"/></svg>'};
+  warn:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v6M12 18h.01"/></svg>',
+  camOff:'<svg class="cic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5h3L8 6h8l2 2.5h3v10H3z"/><circle cx="12" cy="13" r="3"/><path d="M3.5 20.5 20.5 3.5"/></svg>'};
 const ROLES={
   insegnante:{label:'Classe',who:'Ms. Hannah · Girasoli',color:'var(--ok-soft)',ic:IC.roll,classId:21,
     desc:'Le insegnanti fanno l’appello della propria classe e consultano lo storico.',old:'Prima: nome classe + password condivisa',
@@ -823,8 +839,8 @@ const statoCell=x=>x.r.s==='p'?'<span class="pill ok">Presente</span>':x.r.s==='
 /* colonne 1-4 condivise da appello e registro salvato */
 const kidCol={k:'kid',h:'Bambino',v:x=>fullName(x.s),
   cell:x=>x.s?`<div class="person">${avatar(x.s,1)}<span><b>${esc(fullName(x.s))}</b><span class="small muted">${age(x.s.birth)} anni</span>${eventPillFor(x.s.id)}</span></div>`:'<span class="muted">(studente eliminato)</span>'};
-const healthCol={k:'health',h:'Salute e privacy',v:x=>x.s?[...(x.s.health||[]).map(h=>h.text),privacyOk(x.s)?'privacy firmata':'privacy mancante'].join(' '):'',
-  cell:x=>x.s?`<div class="stack" style="gap:4px;align-items:flex-start">${healthPills(x.s)||'<span class="muted">—</span>'}${privacyPill(x.s)}</div>`:'<span class="muted">—</span>'};
+const healthCol={k:'health',h:'Salute e privacy',v:x=>x.s?[...(x.s.health||[]).map(h=>h.text),privacyOk(x.s)?'privacy firmata':'privacy mancante',consentText(x.s)].join(' '):'',
+  cell:x=>x.s?`<div class="stack" style="gap:4px;align-items:flex-start">${healthPills(x.s)||'<span class="muted">—</span>'}${privacyPill(x.s)}${consentPills(x.s)}</div>`:'<span class="muted">—</span>'};
 const timeCol={k:'orari',h:'Orari',v:x=>timeText(x.r),cell:x=>timeCell(x.r)};
 const statoCol={k:'stato',h:'Stato',v:x=>x.r.s===''?0:x.r.s==='p'?1:2,cell:statoCell};
 function kidActs(x){const s=x.s,r=x.r,P=r.s==='p',orari=!!(r.in||r.out);
@@ -910,7 +926,7 @@ function attEditor(act,date,{canDelete}){
      cols:[
       {k:'kid',h:'Bambino',v:x=>fullName(x.s),cell:x=>`<div class="person">${avatar(x.s,1)}<b>${esc(fullName(x.s))}</b></div>`},
       {k:'c',h:'Classe',v:x=>classOfStudent(x.s.id,y.id)?.name||'',cell:x=>esc(classOfStudent(x.s.id,y.id)?.name||'—')},
-      {k:'h',h:'Salute e privacy',v:x=>[...(x.s.health||[]).map(h=>h.text),privacyOk(x.s)?'privacy firmata':'privacy mancante'].join(' '),cell:x=>`<div class="stack" style="gap:4px;align-items:flex-start">${healthPills(x.s)||'<span class="muted">—</span>'}${privacyPill(x.s)}</div>`},
+      {k:'h',h:'Salute e privacy',v:x=>[...(x.s.health||[]).map(h=>h.text),privacyOk(x.s)?'privacy firmata':'privacy mancante',consentText(x.s)].join(' '),cell:x=>`<div class="stack" style="gap:4px;align-items:flex-start">${healthPills(x.s)||'<span class="muted">—</span>'}${privacyPill(x.s)}${consentPills(x.s)}</div>`},
       {k:'p',h:'Programmazione',v:x=>x.atteso?1:0,cell:prog,hide:1},
       {k:'x',h:'Presente / Assente',sort:false,cell:toggle}]})}
    <div class="savebar"><span>${d.ids.size} presenti · ${missing} attesi da controllare</span><span class="tools">
@@ -1426,16 +1442,16 @@ function vRegistroAtt(actId,date){const a=act(actId);if(!a)return head('Segreter
 function vStudenti(){const y=yearCur();
   const filt=S.ui.stuF||'';
   const tools=`<button class="btn primary" data-action="stu-new">Nuovo studente</button>${hasPerm('import')?`<button class="btn" data-action="stu-import">Importa da Excel</button>`:''}`;
-  const rows=S.students.filter(s=>!s.deleted).filter(s=>filt==='allergie'?hasAllergy(s):filt==='privacy'?!privacyOk(s):filt==='nonassegnati'?!classOfStudent(s.id,y.id):true);
+  const rows=S.students.filter(s=>!s.deleted).filter(s=>filt==='allergie'?hasAllergy(s):filt==='privacy'?!privacyOk(s):filt==='fotono'?!consentOk(s,'foto'):filt==='nonassegnati'?!classOfStudent(s.id,y.id):true);
   return head('Segreteria','Studenti','Anagrafica di tutti gli studenti. L’assegnazione alle classi la fa la direzione.',tools)+corpo(
    `<div class="panel panel-b filters" style="flex:none"><span class="eyebrow">Filtri rapidi</span>
-     ${[['allergie','Con allergie'],['privacy','Privacy mancante'],['nonassegnati','Non assegnati']].map(([v,l])=>`<button class="btn sm ${filt===v?'primary':''}" data-action="stu-filter" data-f="${v}" aria-pressed="${filt===v}">${l}</button>`).join('')}
+     ${[['allergie','Con allergie'],['privacy','Privacy mancante'],['fotono','Senza consenso foto'],['nonassegnati','Non assegnati']].map(([v,l])=>`<button class="btn sm ${filt===v?'primary':''}" data-action="stu-filter" data-f="${v}" aria-pressed="${filt===v}">${l}</button>`).join('')}
      ${filt?`<button class="btn sm" data-action="stu-filter" data-f="">Togli filtro</button>`:''}</div>`+
    dt({id:'stu',unit:'studenti',unit1:'studente',search:true,searchLabel:'Cerca nome o codice fiscale',sort:{k:'n',dir:'asc'},
     rows,rowAttr:s=>`class="go" data-action="go" data-to="#studente/${s.id}"`,
     cols:[{k:'n',h:'Nominativo',v:fullName,cell:personCell},
      {k:'h',h:'Salute',v:s=>(s.health||[]).map(x=>x.text).join(' '),cell:s=>healthPills(s)},
-     {k:'p',h:'Privacy',v:s=>privacyOk(s)?'firmata':'mancante',cell:s=>privacyPill(s)},
+     {k:'p',h:'Privacy',v:s=>(privacyOk(s)?'firmata':'mancante')+' '+consentText(s),cell:s=>`${privacyPill(s)} ${consentPills(s)}`},
      {k:'b',h:'Nato',v:s=>s.birth,cell:s=>fd(s.birth)},{k:'e',h:'Età',num:1,v:s=>age(s.birth)},
      {k:'c',h:`Classe ${esc(y.name)}`,v:s=>classOfStudent(s.id,y.id)?.name||'',cell:s=>classOfStudent(s.id,y.id)?esc(classOfStudent(s.id,y.id).name):'<span class="pill warn">Non assegnato</span>'},
      {k:'cf',h:'Codice fiscale',v:s=>s.cf}]}));
@@ -1607,7 +1623,7 @@ function consentsPanel(s){
   const can=hasPerm('docs'),ok=privacyOk(s);
   const st=v=>v===1?'<span class="pill ok">Sì</span>':v===0?'<span class="pill no">No</span>':'<span class="pill warn">Non registrato</span>';
   return `<div class="panel"><div class="panel-h"><h2>Privacy e consensi</h2><span class="tools">${privacyPill(s)}${can?(ok?`<button class="btn sm" data-action="cons-edit" data-id="${s.id}">Modifica consensi</button>`:'<span class="small muted">Carica prima la privacy firmata</span>'):''}</span></div>
-   <div class="panel-b stack">${CONSENTS.map(([k,l])=>`<div class="tools" style="justify-content:space-between;gap:10px"><span>${l}</span>${st(s.consents?.[k])}</div>`).join('')}</div></div>`}
+   <div class="panel-b stack">${CONSENTS.map(([k,l])=>`<div class="tools" style="justify-content:space-between;gap:10px"><span>${l}</span>${st(s.consents?.[k])}</div>`).join('')}<p class="small muted">Gli insegnanti vedono solo i divieti come pillole: No foto, Foto: non pubblicare, No uscite.</p></div></div>`}
 
 function stuPresenze(s){
   const yid=S.ui.presYear||(S.ui.presYear=yearCur().id);
@@ -1648,7 +1664,7 @@ function vStudente(id,tab){
   return `<div class="head"><div class="person">${avatar(s,'lg')}<div>
      <span class="eyebrow">${c?esc(c.name):'Non assegnato'} · ${age(s.birth)} anni · ${esc(y.name)}</span><h1>${esc(s.first)} ${esc(s.last)}</h1></div></div>
     <div class="tools"><a class="btn" href="#studenti">Indietro</a><button class="btn" data-action="stu-more" data-id="${s.id}" aria-haspopup="dialog">Altre azioni</button></div></div>`
-  + corpo(`${stuAlert(s)}
+  + corpo(`${stuAlert(s)}${consentPills(s)}
    <div class="tiles">
     ${tile('anagrafica',c?esc(c.name):'—','Classe')}
     ${tile('panoramica',esc(stuPlanText(s)),'Pre/doposcuola','txt')}
@@ -1834,7 +1850,7 @@ function vClasse(id){
     </div></div></div>`+
    dt({id:'clsstu',title:'Studenti',unit:'bambini',unit1:'bambino',sort:{k:'n',dir:'asc'},search:true,searchLabel:'Cerca bambino',empty:'Nessun bambino in questa classe.',
     tools:`<button class="btn primary sm" data-action="cls-add" data-id="${c.id}">Aggiungi studenti</button>`,rows:studentsOf(c.id),
-    cols:[{k:'n',h:'Studente',v:fullName,cell:personCell},{k:'e',h:'Età',num:1,v:s=>age(s.birth)},{k:'b',h:'Data di nascita',v:s=>s.birth,cell:s=>fd(s.birth)},{k:'d',h:'Salute',v:s=>(s.health||[]).map(x=>x.text).join(' '),cell:s=>healthPills(s)},
+    cols:[{k:'n',h:'Studente',v:fullName,cell:personCell},{k:'e',h:'Età',num:1,v:s=>age(s.birth)},{k:'b',h:'Data di nascita',v:s=>s.birth,cell:s=>fd(s.birth)},{k:'d',h:'Salute',v:s=>[...(s.health||[]).map(x=>x.text),consentText(s)].join(' '),cell:s=>`${healthPills(s)} ${consentPills(s)}`},
      {k:'x',h:'',sort:false,v:()=>'',cell:s=>`<button class="btn sm danger" data-action="cls-rm" data-id="${c.id}" data-sid="${s.id}">Rimuovi</button>`}]}));
 }
 function addStudentsList(yearId,key){const y=yearOf(yearId);
